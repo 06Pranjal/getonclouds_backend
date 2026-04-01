@@ -26,18 +26,27 @@ public class FileController {
     @PostMapping("/upload")
     public ResponseEntity<ApiResponse<Void>> uploadFile(
             @RequestParam("file") MultipartFile file,
-            Authentication authentication) throws IOException {
+            Authentication authentication) {
 
-        fileService.uploadFile(file, authentication.getName());
-
-        return ResponseEntity.ok(
-                new ApiResponse<>(
-                        LocalDateTime.now(),
-                        200,
-                        "File uploaded successfully",
-                        null
-                )
-        );
+        try {
+            fileService.uploadFile(file, authentication.getName());
+            return ResponseEntity.ok(
+                    new ApiResponse<>(
+                            LocalDateTime.now(),
+                            200,
+                            "File uploaded successfully",
+                            null
+                    )
+            );
+        } catch (IOException e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(new ApiResponse<>(
+                            LocalDateTime.now(),
+                            500,
+                            "File upload failed: " + e.getMessage(),
+                            null
+                    ));
+        }
     }
 
     // ================== LIST ==================
@@ -45,8 +54,7 @@ public class FileController {
     public ResponseEntity<ApiResponse<List<FileMetadata>>> listFiles(
             Authentication authentication) {
 
-        List<FileMetadata> files =
-                fileService.listFiles(authentication.getName());
+        List<FileMetadata> files = fileService.listFiles(authentication.getName());
 
         return ResponseEntity.ok(
                 new ApiResponse<>(
@@ -85,13 +93,21 @@ public class FileController {
         return fileService.downloadFile(id, authentication.getName());
     }
 
+    // ================== PREVIEW ==================
+    @GetMapping("/preview/{id}")
+    public ResponseEntity<InputStreamResource> previewFile(
+            @PathVariable Long id,
+            Authentication authentication) {
+
+        return fileService.previewFile(id, authentication.getName());
+    }
+
     // ================== STORAGE ==================
     @GetMapping("/storage")
     public ResponseEntity<ApiResponse<StorageResponse>> getStorageUsage(
             Authentication authentication) {
 
-        StorageResponse response =
-                fileService.getStorageUsage(authentication.getName());
+        StorageResponse response = fileService.getStorageUsage(authentication.getName());
 
         return ResponseEntity.ok(
                 new ApiResponse<>(

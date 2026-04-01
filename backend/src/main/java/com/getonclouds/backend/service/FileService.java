@@ -31,7 +31,6 @@ public class FileService {
     // ================= UPLOAD =================
     @Transactional
     public void uploadFile(MultipartFile file, String email) throws IOException {
-
         User user = getUserByEmail(email);
 
         if (user.getStorageUsed() + file.getSize() > user.getStorageLimit()) {
@@ -77,7 +76,6 @@ public class FileService {
     // ================= DELETE =================
     @Transactional
     public void deleteFile(Long id, String email) {
-
         User user = getUserByEmail(email);
 
         FileMetadata file = fileRepository.findById(id)
@@ -102,7 +100,6 @@ public class FileService {
 
     // ================= DOWNLOAD =================
     public ResponseEntity<InputStreamResource> downloadFile(Long id, String email) {
-
         User user = getUserByEmail(email);
 
         FileMetadata file = fileRepository.findById(id)
@@ -112,22 +109,63 @@ public class FileService {
             throw new ResourceNotFoundException("Unauthorized access");
         }
 
-        ResponseInputStream<GetObjectResponse> s3Object =
-                s3Service.downloadFile(file.getS3Key());
+        try {
+            // Get S3 object with proper response handling
+            ResponseInputStream<GetObjectResponse> s3Object = s3Service.downloadFile(file.getS3Key());
 
-        InputStreamResource resource =
-                new InputStreamResource(s3Object);
+            // Create InputStreamResource from the response input stream
+            InputStreamResource resource = new InputStreamResource(s3Object);
 
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=\"" + file.getFileName() + "\"")
-                .contentType(MediaType.parseMediaType(file.getContentType()))
-                .body(resource);
+            HttpHeaders headers = new HttpHeaders();
+            headers.add(HttpHeaders.CONTENT_DISPOSITION,
+                    "attachment; filename=\"" + file.getFileName() + "\"");
+            headers.add(HttpHeaders.CONTENT_LENGTH, String.valueOf(file.getSize()));
+            headers.add(HttpHeaders.CACHE_CONTROL, "no-cache, no-store, must-revalidate");
+            headers.add(HttpHeaders.PRAGMA, "no-cache");
+            headers.add(HttpHeaders.EXPIRES, "0");
+
+            return ResponseEntity.ok()
+                    .headers(headers)
+                    .contentType(MediaType.parseMediaType(file.getContentType()))
+                    .body(resource);
+
+        } catch (Exception e) {
+            throw new RuntimeException("File download failed", e);
+        }
+    }
+
+    // ================= PREVIEW =================
+    public ResponseEntity<InputStreamResource> previewFile(Long id, String email) {
+        User user = getUserByEmail(email);
+
+        FileMetadata file = fileRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("File not found"));
+
+        if (!file.getUser().getId().equals(user.getId())) {
+            throw new ResourceNotFoundException("Unauthorized access");
+        }
+
+        try {
+            ResponseInputStream<GetObjectResponse> s3Object = s3Service.downloadFile(file.getS3Key());
+            InputStreamResource resource = new InputStreamResource(s3Object);
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.add(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + file.getFileName() + "\"");
+            headers.add(HttpHeaders.CONTENT_LENGTH, String.valueOf(file.getSize()));
+            headers.add(HttpHeaders.CACHE_CONTROL, "public, max-age=3600");
+
+            return ResponseEntity.ok()
+                    .headers(headers)
+                    .contentType(MediaType.parseMediaType(file.getContentType()))
+                    .body(resource);
+
+        } catch (Exception e) {
+            throw new RuntimeException("File preview failed", e);
+        }
     }
 
     // ================= STORAGE =================
     public StorageResponse getStorageUsage(String email) {
-
         User user = getUserByEmail(email);
 
         long used = user.getStorageUsed();
